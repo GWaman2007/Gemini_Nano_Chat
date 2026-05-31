@@ -36,4 +36,4 @@ An industry-standard UI framework for interacting with Google's **Gemini Nano** 
 
 ## 📜 License
 
-This project is licensed under the ISC License.
+This project is licensed under the MIT License.
