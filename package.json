@@ -1,0 +1,23 @@
+{
+  "name": "gemini-nano-ui",
+  "version": "1.0.0",
+  "description": "Industry-standard UI prototypes for Gemini Nano using Chrome's window.ai API.",
+  "main": "index.html",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "gemini",
+    "nano",
+    "ai",
+    "chrome",
+    "window.ai"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "vite": "^8.0.14"
+  }
+}

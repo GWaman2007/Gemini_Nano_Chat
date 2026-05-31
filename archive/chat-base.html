@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Nano</title>
+
+    <!-- KaTeX CSS for Math Rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+
+    <!-- Marked.js and KaTeX -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #131314;
+            --surface-color: #1e1f20;
+            --sidebar-color: #1e1f20;
+            --sidebar-hover: #2d2f34;
+            --text-primary: #e3e3e3;
+            --text-secondary: #c4c7c5;
+            --accent: #a8c7fa;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+        /* --- APP LAYOUT --- */
+        #app-container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* --- SIDEBAR --- */
+        #sidebar {
+            width: 280px;
+            background-color: var(--sidebar-color);
+            display: flex;
+            flex-direction: column;
+            padding: 16px 12px;
+            box-sizing: border-box;
+            border-right: 1px solid #333;
+            transition: transform 0.3s ease;
+        }
+        
+        #new-chat-btn {
+            background-color: #2d2f34;
+            color: var(--text-secondary);
+            border: none;
+            border-radius: 24px;
+            padding: 12px 16px;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-bottom: 24px;
+            width: fit-content;
+        }
+        #new-chat-btn:hover { background-color: #3d3f44; }
+        #new-chat-btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+        .sidebar-title {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            padding: 0 12px;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        #chat-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .chat-item {
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: background-color 0.2s;
+        }
+        .chat-item:hover { background-color: var(--sidebar-hover); }
+        .chat-item.active {
+            background-color: #323639;
+            color: var(--accent);
+            font-weight: 500;
+        }
+        .chat-item svg { width: 16px; height: 16px; fill: currentColor; flex-shrink: 0; }
+
+        /* --- MAIN CONTENT --- */
+        #main-content {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-color);
+            position: relative;
+            min-width: 0; /* Prevents flexbox blowout */
+        }
+
+        #header {
+            padding: 16px 24px;
+            font-size: 1.1rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #chat-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 0 24px 40px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 32px;
+            max-width: 850px;
+            margin: 0 auto;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .message-row { display: flex; flex-direction: column; width: 100%; }
+        .user-row { align-items: flex-end; }
+        .ai-row { align-items: flex-start; }
+
+        .user-message, .ai-message {
+            line-height: 1.6;
+            font-size: 1rem;
+            max-width: 100%;
+            word-wrap: break-word;
+            color: var(--text-primary);
+        }
+
+        .user-message {
+            background-color: var(--surface-color);
+            padding: 14px 20px;
+            border-radius: 24px;
+            max-width: 85%;
+        }
+
+        .ai-message { background-color: transparent; padding: 0; }
+        .system-message { align-self: center; font-size: 0.85em; color: var(--text-secondary); margin-top: 10px; }
+
+        /* Rendered Markdown Styling */
+        .user-message p, .ai-message p { margin: 0 0 16px 0; }
+        .user-message p:last-child, .ai-message p:last-child { margin: 0; }
+        .user-message code, .ai-message code {
+            background-color: var(--surface-color); padding: 2px 6px; border-radius: 4px;
+            font-family: ui-monospace, monospace; font-size: 0.9em;
+        }
+        .ai-message code { background-color: #202124; }
+        .user-message pre, .ai-message pre {
+            background-color: #202124; padding: 16px; border-radius: 12px; overflow-x: auto; margin: 16px 0;
+        }
+        .user-message pre code, .ai-message pre code { background-color: transparent; padding: 0; }
+        table { border-collapse: collapse; width: 100%; margin: 16px 0; border-radius: 8px; overflow: hidden; border: 1px solid #333; }
+        th, td { border-bottom: 1px solid #333; padding: 12px 16px; text-align: left; }
+        th { background-color: var(--surface-color); }
+        tr:last-child td { border-bottom: none; }
+        blockquote { border-left: 4px solid var(--surface-color); margin: 16px 0; padding-left: 16px; color: var(--text-secondary); }
+        
+        .latex-env { border-left: 3px solid var(--accent); background-color: rgba(168, 199, 250, 0.05); padding: 12px 16px; margin: 16px 0; border-radius: 4px; }
+        .latex-env-title { font-weight: 600; color: var(--accent); display: block; margin-bottom: 8px; text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.5px; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+
+        /* --- INPUT AREA --- */
+        #input-container {
+            padding: 16px 24px 24px 24px;
+            display: flex;
+            justify-content: center;
+            background: linear-gradient(180deg, transparent 0%, var(--bg-color) 20%);
+        }
+        .input-wrapper {
+            display: flex;
+            background-color: var(--surface-color);
+            border-radius: 32px;
+            width: 100%;
+            max-width: 850px;
+            padding: 8px 12px 8px 24px;
+            align-items: center;
+        }
+        input[type="text"] {
+            flex-grow: 1; background: transparent; border: none; color: var(--text-primary);
+            font-size: 1rem; padding: 12px 0; outline: none;
+        }
+        input[type="text"]::placeholder { color: var(--text-secondary); }
+        
+        #send-btn {
+            background: transparent; border: none; color: var(--text-secondary); cursor: pointer;
+            padding: 10px; display: flex; align-items: center; justify-content: center;
+            border-radius: 50%; transition: color 0.2s, background-color 0.2s;
+        }
+        #send-btn:not(:disabled) { color: var(--bg-color); background-color: var(--text-primary); }
+        #send-btn:not(:disabled):hover { opacity: 0.9; }
+        #send-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        
+        <!-- SIDEBAR -->
+        <nav id="sidebar">
+            <button id="new-chat-btn" onclick="createNewChat()">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 11V5H13V11H19V13H13V19H11V13H5V11H11Z"/></svg>
+                New chat
+            </button>
+            <div class="sidebar-title">Recent</div>
+            <div id="chat-list">
+                <!-- Chat history items inject here -->
+            </div>
+        </nav>
+
+        <!-- MAIN CONTENT -->
+        <main id="main-content">
+            <div id="header">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M16 8C16 12.4183 19.5817 16 24 16C19.5817 16 16 19.5817 16 24C16 19.5817 12.4183 16 8 16C12.4183 16 16 12.4183 16 8Z" fill="#A8C7FA"/>
+                    <path d="M7.5 4C7.5 5.933 9.067 7.5 11 7.5C9.067 7.5 7.5 9.067 7.5 11C7.5 9.067 5.933 7.5 4 7.5C5.933 7.5 7.5 5.933 7.5 4Z" fill="#A8C7FA"/>
+                </svg>
+                Gemini
+            </div>
+            
+            <div id="chat-container"></div>
+
+            <div id="input-container">
+                <div class="input-wrapper">
+                    <input type="text" id="prompt-input" placeholder="Ask Gemini..." autocomplete="off">
+                    <button id="send-btn" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 20V14L11 12L3 10V4L22 12L3 20Z"/></svg>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+// --- STATE MANAGEMENT ---
+        let aiSession = null;
+        let currentChatId = null;
+        
+        let chatHistory = JSON.parse(localStorage.getItem('gemini_nano_chats')) || [];
+
+        const chatContainer = document.getElementById('chat-container');
+        const inputField = document.getElementById('prompt-input');
+        const sendBtn = document.getElementById('send-btn');
+        const chatListDiv = document.getElementById('chat-list');
+
+        // --- MATH & MARKDOWN PARSER ---
+        marked.setOptions({ breaks: true, gfm: true });
+
+        function cleanFormatting(rawString) {
+            if (!rawString) return "";
+            let p = rawString;
+            p = p.replace(/\|\s*\|/g, '|\n|');
+            p = p.replace(/\\begin\{equation\**\}([\s\S]*?)\\end\{equation\**\}/g, (match, math) => {
+                try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); } catch(e) { return match; }
+            });
+            p = p.replace(/\\\[([\s\S]*?)\\\]/g, (match, math) => {
+                try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); } catch(e) { return match; }
+            });
+            p = p.replace(/\$\$([\s\S]*?)\$\$/g, (match, math) => {
+                try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); } catch(e) { return match; }
+            });
+            p = p.replace(/\\\(([\s\S]*?)\\\)/g, (match, math) => {
+                try { return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false }); } catch(e) { return match; }
+            });
+            p = p.replace(/\$([^\$\n]+?)\$/g, (match, math) => {
+                try { return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false }); } catch(e) { return match; }
+            });
+            p = p.replace(/\\begin\{itemize\}/g, '\n').replace(/\\end\{itemize\}/g, '\n')
+               .replace(/\\begin\{enumerate\}/g, '\n').replace(/\\end\{enumerate\}/g, '\n')
+               .replace(/\\item\s*/g, '- ');
+            p = p.replace(/\\begin\{theorem\}([\s\S]*?)\\end\{theorem\}/g, '<div class="latex-env"><span class="latex-env-title">Theorem</span>$1</div>');
+            p = p.replace(/\\begin\{proof\}([\s\S]*?)\\end\{proof\}/g, '<div class="latex-env" style="border-color: #58D68D;"><span class="latex-env-title" style="color: #58D68D;">Proof</span>$1</div>');
+            return p;
+        }
+
+        // --- CORE UI FUNCTIONS ---
+        function appendMessage(sender, text, isError = false, isLoadingHistory = false) {
+            const rowDiv = document.createElement('div');
+            rowDiv.classList.add('message-row');
+            
+            const msgDiv = document.createElement('div');
+            const processedText = cleanFormatting(text);
+            
+            if (sender === 'User') {
+                rowDiv.classList.add('user-row');
+                msgDiv.classList.add('user-message');
+                msgDiv.innerHTML = marked.parse(processedText); 
+            } else if (sender === 'System') {
+                msgDiv.classList.add('system-message');
+                msgDiv.textContent = text;
+                if (isError) msgDiv.style.color = '#ff8a8a';
+            } else {
+                rowDiv.classList.add('ai-row');
+                msgDiv.classList.add('ai-message');
+                if (isError) {
+                    msgDiv.style.color = '#ff8a8a'; msgDiv.textContent = text;
+                } else {
+                    msgDiv.innerHTML = marked.parse(processedText);
+                }
+            }
+            
+            rowDiv.appendChild(msgDiv);
+            chatContainer.appendChild(rowDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            if (!isLoadingHistory && sender !== 'System' && !isError) {
+                saveMessageToHistory(sender, text);
+            }
+        }
+
+        // --- CHAT HISTORY & BACKGROUND TITLE GENERATOR ---
+        function saveMessageToHistory(sender, text) {
+            if (!currentChatId) return;
+
+            const chatIndex = chatHistory.findIndex(c => c.id === currentChatId);
+            if (chatIndex === -1) return;
+
+            // Trigger AI Title Generation for the very first message
+            if (sender === 'User' && chatHistory[chatIndex].messages.length === 0) {
+                chatHistory[chatIndex].title = "Generating title...";
+                renderSidebar();
+                generateSmartTitle(currentChatId, text); // Fire and forget in the background
+            }
+
+            chatHistory[chatIndex].messages.push({ sender, text });
+            localStorage.setItem('gemini_nano_chats', JSON.stringify(chatHistory));
+            renderSidebar();
+        }
+
+        async function generateSmartTitle(chatId, firstPrompt) {
+            try {
+                // Spin up a temporary, stateless session dedicated entirely to summarizing
+                const titleAgent = await LanguageModel.create({
+                    outputLanguage: 'en',
+                    initialPrompts: [{ 
+                        role: 'system', 
+                        content: 'You are a title generator. Summarize the following user prompt into a short, concise title (maximum 4 words). Output ONLY the title, with no quotation marks and no punctuation.' 
+                    }]
+                });
+
+                let smartTitle = await titleAgent.prompt(firstPrompt);
+                
+                // Clean up any stray quotes the model might hallucinate
+                smartTitle = smartTitle.replace(/['"]/g, '').trim();
+
+                // Instantly destroy the agent to free up VRAM for the main chat
+                if (typeof titleAgent.destroy === 'function') titleAgent.destroy();
+
+                // Save the new title to UI and hard drive
+                const chatIndex = chatHistory.findIndex(c => c.id === chatId);
+                if (chatIndex !== -1) {
+                    chatHistory[chatIndex].title = smartTitle;
+                    localStorage.setItem('gemini_nano_chats', JSON.stringify(chatHistory));
+                    renderSidebar();
+                }
+            } catch (error) {
+                // Fallback to dumb truncation if the background engine fails or is busy
+                const chatIndex = chatHistory.findIndex(c => c.id === chatId);
+                if (chatIndex !== -1) {
+                    chatHistory[chatIndex].title = firstPrompt.substring(0, 25) + '...';
+                    localStorage.setItem('gemini_nano_chats', JSON.stringify(chatHistory));
+                    renderSidebar();
+                }
+            }
+        }
+
+        function createNewChat() {
+            currentChatId = Date.now().toString();
+            chatHistory.unshift({ id: currentChatId, title: 'New Chat', messages: [] });
+            localStorage.setItem('gemini_nano_chats', JSON.stringify(chatHistory));
+            
+            chatContainer.innerHTML = '';
+            renderSidebar();
+            initGeminiNano();
+        }
+
+        function loadChat(id) {
+            currentChatId = id;
+            chatContainer.innerHTML = '';
+            
+            const chat = chatHistory.find(c => c.id === id);
+            if (chat) {
+                chat.messages.forEach(msg => {
+                    appendMessage(msg.sender, msg.text, false, true);
+                });
+            }
+            
+            renderSidebar();
+            initGeminiNano();
+        }
+
+        function renderSidebar() {
+            chatListDiv.innerHTML = '';
+            chatHistory.forEach(chat => {
+                if (chat.messages.length === 0 && chat.id !== currentChatId) return; 
+
+                const item = document.createElement('div');
+                item.classList.add('chat-item');
+                if (chat.id === currentChatId) item.classList.add('active');
+                
+                item.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2ZM20 16H5.17L4 17.17V4H20V16Z"/></svg>
+                    ${chat.title}
+                `;
+                
+                item.onclick = () => loadChat(chat.id);
+                chatListDiv.appendChild(item);
+            });
+        }
+
+        // --- ENGINE INITIALIZATION ---
+        async function initGeminiNano() {
+            try {
+                if (aiSession && typeof aiSession.destroy === 'function') {
+                    aiSession.destroy();
+                }
+
+                if (!window.LanguageModel) {
+                    appendMessage('System', 'LanguageModel API is not detected. Please check flags.', true);
+                    return;
+                }
+
+                const availability = await LanguageModel.availability({ outputLanguage: 'en' });
+                if (availability === 'no') {
+                    appendMessage('System', 'Gemini Nano is not available on this device.', true);
+                    return;
+                }
+                
+                // Initialize the main persistent chat session
+                aiSession = await LanguageModel.create({
+                    outputLanguage: 'en',
+                    initialPrompts: [
+                        { role: 'system', content: 'You are Gemini. Format responses with standard Markdown and math syntax wrappers.' }
+                    ]
+                });
+                
+                sendBtn.disabled = false;
+
+                const activeChat = chatHistory.find(c => c.id === currentChatId);
+                if (activeChat && activeChat.messages.length === 0) {
+                    appendMessage('Gemini', 'Hello. How can I help you today?', false, true);
+                }
+                
+            } catch (error) {
+                appendMessage('System', 'Initialization error: ' + error.message, true);
+            }
+        }
+
+        async function handleSend() {
+            const text = inputField.value.trim();
+            if (!text || !aiSession) return;
+
+            if (!currentChatId) createNewChat();
+
+            appendMessage('User', text);
+            inputField.value = '';
+            sendBtn.disabled = true;
+
+            try {
+                // The main inference call
+                const response = await aiSession.prompt(text);
+                appendMessage('Gemini', response);
+            } catch (error) {
+                appendMessage('System', 'Inference error: ' + error.message, true);
+            } finally {
+                sendBtn.disabled = false;
+                inputField.focus();
+            }
+        }
+
+        sendBtn.addEventListener('click', handleSend);
+        inputField.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleSend();
+        });
+
+        // --- APP BOOT SEQUENCE ---
+        if (chatHistory.length === 0) {
+            createNewChat();
+        } else {
+            loadChat(chatHistory[0].id);
+        }
+    </script>
+</body>
+</html>
